@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Cotas: medir con foto</title>
+<meta name="claude:search" content="Aplicación móvil para medir espacios a partir de una foto tomada con la cámara del celular o abierta desde la galería. Se marca una referencia de tamaño conocido (una puerta, una hoja, una baldosa) y luego se dibujan cotas y áreas sobre la imagen, con corrección de perspectiva opcional. Parecida a una cinta métrica virtual o a apps de medición tipo Measure.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@700;800&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#111111,#f3efec);--mut:light-dark(#5b5754,#a9a19c);--line:light-dark(#e4e0dc,#2c2421);--acc:#ff4a1c;--ref:#1f5bff;--card:light-dark(#f6f3f0,#1d1613)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ref);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="errb" hidden style="background:#ffe1d8;color:#7a1a00;padding:10px 16px;font-size:14px"></div>
+<script>addEventListener("error",e=>{const b=document.getElementById("errb");if(b){b.hidden=false;b.textContent="Error: "+(e.message||"desconocido")+" (línea "+(e.lineno||"?")+")"}});</script>
+
+<style>
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+header h1{flex:none;font-size:34px;letter-spacing:-.01em}
+header h1 span{color:var(--acc)}
+header p{margin:0;color:var(--mut);font-size:14px;line-height:1.3}
+</style>
+<header>
+  <h1>Co<span>tas</span></h1>
+  <p>Mide espacios desde una foto: marca una referencia conocida y acota lo que quieras. <small style="opacity:.7">versión 7</small></p>
+</header>
+
+<style>
+#stage{position:relative;height:min(62vh,640px);min-height:340px;background:#1b1715;overflow:hidden}
+#cv{width:100%;height:100%;display:block;touch-action:none}
+#empty{position:absolute;inset:0;display:grid;place-content:center;gap:14px;padding:20px;text-align:center;color:#f3efec}
+#empty h2{font-size:clamp(32px,7vw,48px)}
+#empty ol{margin:0 auto;padding-left:1.2em;text-align:left;max-width:30em;color:#cfc7c1;font-size:15px}
+.big{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.big label,.big button{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 20px;border-radius:12px;font-weight:600;cursor:pointer;border:0}
+.pri{background:var(--acc);color:#fff}
+.sec{background:#fff;color:#111}
+.ghost{background:transparent!important;color:#f3efec!important;border:1px solid #5a4f49!important}
+.big label{position:relative;overflow:hidden}
+.big input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:200px}
+#zoomb[hidden]{display:none}
+#empty small{color:#a9a19c;font-size:13px}
+#loupe{position:absolute;top:12px;left:12px;width:132px;height:132px;border-radius:50%;border:3px solid #fff;box-shadow:0 4px 18px rgba(0,0,0,.5);pointer-events:none;background:#000}
+#loupe.r{left:auto;right:12px}
+#zoomb{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
+#zoomb button{width:44px;padding:0;background:rgba(255,255,255,.92);color:#111;border:0;font-size:20px;font-weight:600}
+</style>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <canvas id="loupe" hidden></canvas>
+  <div id="zoomb" hidden>
+    <button id="zin" aria-label="Acercar">+</button>
+    <button id="zout" aria-label="Alejar">−</button>
+    <button id="zfit" aria-label="Ajustar a pantalla">⤢</button>
+  </div>
+  <div id="empty">
+    <h2>Enfoca, toma la foto y acota</h2>
+    <ol>
+      <li>Toma una foto de frente al espacio, con algo de medida conocida a la vista.</li>
+      <li>Marca esa referencia y escribe cuánto mide.</li>
+      <li>Arrastra sobre la foto para sacar medidas y áreas.</li>
+    </ol>
+    <div class="big">
+      <label class="pri">Tomar foto<input type="file" accept="image/*" capture="environment" id="fcam"></label>
+      <label class="sec">Abrir de la galería<input type="file" accept="image/*" id="fgal"></label>
+      <button class="ghost" id="demo">Probar con un ejemplo</button>
+    </div>
+    <small id="ferr">Si los botones no abren nada, abre esta página en Chrome o Safari (menú ⋮ → Abrir en el navegador).</small>
+  </div>
+</div>
+
+<style>
+#bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);align-items:center}
+.seg{display:flex;flex:1 1 320px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;background:transparent;font-weight:600;font-size:15px;padding:0 6px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button[data-t=ref][aria-pressed=true]{background:var(--ref);color:#fff}
+#bar select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
+#hint{padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:15px;color:var(--mut)}
+#hint b{color:var(--ink)}
+#hint .mini{min-height:36px;font-size:14px;padding:0 10px}
+#hint .mini[aria-pressed=true]{background:var(--ref);color:#fff;border-color:var(--ref)}
+#closeA{background:var(--acc);color:#fff;border:0}
+</style>
+<div id="bar" hidden>
+  <div class="seg" role="group" aria-label="Herramienta">
+    <button data-t="ref" aria-pressed="true">Referencia</button>
+    <button data-t="line" aria-pressed="false">Cota</button>
+    <button data-t="area" aria-pressed="false">Área</button>
+    <button data-t="move" aria-pressed="false">Mover</button>
+  </div>
+  <select id="unit" aria-label="Unidades">
+    <option value="m">m</option><option value="cm" selected>cm</option><option value="mm">mm</option><option value="in">pulg</option><option value="ft">pies</option>
+  </select>
+  <button id="undo">Deshacer</button>
+</div>
+<div id="hint" hidden></div>
+
+<style>
+main{max-width:1240px;padding:6px 16px 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}}
+#list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#list li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--card)}
+#list .n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:14px;color:#fff;background:var(--acc);flex:none}
+#list .rf .n{background:var(--ref)}
+#list .t{flex:1;font-size:14px;color:var(--mut);line-height:1.3}
+#list .t b{display:block;font-size:22px;color:var(--ink);font-family:"Sofia Sans Condensed",sans-serif;font-weight:700}
+#list button{min-height:40px;font-size:14px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.acts .pri{border:0}
+aside h2,section h2{font-size:24px;margin-bottom:10px}
+aside{font-size:15px;color:var(--mut)}
+aside ul{padding-left:1.1em;margin:0}
+aside li{margin-bottom:6px}
+aside b{color:var(--ink)}
+#nolist{color:var(--mut);font-size:15px}
+</style>
+<main id="panel" hidden>
+  <section>
+    <h2>Medidas</h2>
+    <ul id="list"></ul>
+    <p id="nolist">Aún no hay medidas.</p>
+    <div class="acts">
+      <button class="pri" id="exp">Ver imagen acotada</button>
+      <button id="copy">Copiar medidas</button>
+      <button id="newp">Otra foto</button>
+    </div>
+  </section>
+  <aside>
+    <h2>Para que salga preciso</h2>
+    <ul>
+      <li><b>Mismo plano.</b> Solo mide bien lo que está en el mismo plano que la referencia (la misma pared, el mismo piso).</li>
+      <li><b>Referencia de línea:</b> toma la foto lo más de frente posible.</li>
+      <li><b>Referencia rectangular:</b> marca las 4 esquinas de algo conocido (hoja, baldosa, puerta) y corrige la perspectiva aunque la foto esté inclinada.</li>
+      <li><b>Referencia grande:</b> cuanto más grande sea la referencia en la foto, menor el error. Usa la lupa y el zoom para ubicar bien los puntos.</li>
+    </ul>
+  </aside>
+</main>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:end center;z-index:10;padding:0}
+.ov[hidden]{display:none}
+.dlg{background:var(--bg);width:min(100%,520px);border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+@media(min-width:600px){.ov{place-items:center}.dlg{border-radius:18px}}
+.dlg h2{font-size:28px;margin-bottom:6px}
+.dlg p{margin:0 0 12px;color:var(--mut);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chips button{min-height:38px;font-size:14px;border-radius:20px}
+.row{display:flex;gap:8px;align-items:end;margin-bottom:14px}
+.row label{flex:1;font-size:14px;color:var(--mut);display:grid;gap:4px}
+.row input,.row select{min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:18px;width:100%}
+.row select{flex:0 0 90px;width:90px}
+.dact{display:flex;gap:8px;justify-content:flex-end}
+.dact .pri{border:0}
+#outimg{width:100%;border-radius:10px;display:block;margin-bottom:10px}
+</style>
+<div class="ov" id="dref" hidden>
+  <form class="dlg" id="fref">
+    <h2 id="drt">¿Cuánto mide la referencia?</h2>
+    <p id="drp">Escribe la medida real de la línea que marcaste.</p>
+    <div class="chips" id="chips"></div>
+    <div class="row" id="r1">
+      <label><span id="l1">Largo</span><input id="v1" type="number" inputmode="decimal" step="any" min="0" required></label>
+      <label id="w2"><span>Alto (lado 2→3)</span><input id="v2" type="number" inputmode="decimal" step="any" min="0"></label>
+      <select id="ru" aria-label="Unidad de la referencia"><option value="cm" selected>cm</option><option value="m">m</option><option value="mm">mm</option><option value="in">pulg</option></select>
+    </div>
+    <div class="dact">
+      <button type="button" id="rcan">Cancelar</button>
+      <button type="submit" class="pri">Usar referencia</button>
+    </div>
+  </form>
+</div>
+<div class="ov" id="dout" hidden>
+  <div class="dlg">
+    <h2>Imagen acotada</h2>
+    <p>En el celular, mantén presionada la imagen y elige “Guardar imagen”.</p>
+    <img id="outimg" alt="Foto con las cotas dibujadas">
+    <div class="dact">
+      <button type="button" id="dl" hidden>Descargar</button>
+      <button class="pri" id="oclose">Listo</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const cv=$('cv'),ctx=cv.getContext('2d'),lp=$('loupe'),lctx=lp.getContext('2d'),stage=$('stage');
+let dpr=1,W=0,H=0,img=null,V={s:1,x:0,y:0},tool='ref',refType='line',ref=null,Hm=null,M=[],draft=null,hist=[],unit='cm';
+const UN={mm:[10,0],cm:[1,1],m:[.01,2],in:[1/2.54,1],ft:[1/30.48,2]};
+const AU={mm:100,cm:1,m:1e-4,in:1/6.4516,ft:1/929.0304};
+const TOCM={cm:1,m:100,mm:.1,in:2.54};
+
+/* ---------- geometría ---------- */
+function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let m=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}const x=Array(n).fill(0);for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i]}return x}
+function homog(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const[x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}return solve(A,b)}
+function ready(){return ref&&(ref.type==='line'?ref.len>0:Hm)}
+function mp(p){if(ref.type==='line'){const k=ref.len/Math.hypot(ref.pts[1][0]-ref.pts[0][0],ref.pts[1][1]-ref.pts[0][1]);return[p[0]*k,p[1]*k]}const h=Hm,w=h[6]*p[0]+h[7]*p[1]+1;return[(h[0]*p[0]+h[1]*p[1]+h[2])/w,(h[3]*p[0]+h[4]*p[1]+h[5])/w]}
+function dist(a,b){if(!ready())return null;const A=mp(a),B=mp(b);return Math.hypot(A[0]-B[0],A[1]-B[1])}
+function area(pts){if(!ready())return null;const q=pts.map(mp);let s=0;for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length];s+=a[0]*b[1]-b[0]*a[1]}return Math.abs(s)/2}
+const nf=(v,d)=>v.toLocaleString('es-CO',{minimumFractionDigits:d,maximumFractionDigits:d});
+function fmt(cm){if(cm==null)return'';const[f,d]=UN[unit];return nf(cm*f,d)+' '+(unit==='in'?'pulg':unit==='ft'?'pies':unit)}
+function fmtA(c2){const[,d]=UN[unit];const u=unit==='in'?'pulg²':unit==='ft'?'pies²':unit+'²';return nf(c2*AU[unit],unit==='cm'?0:d)+' '+u}
+function lab(a,b){const d=dist(a,b);return d==null?Math.round(Math.hypot(a[0]-b[0],a[1]-b[1]))+' px':fmt(d)}
+
+/* ---------- dibujo ---------- */
+function pill(c,x,y,ang,text,col,u,off=0){c.save();c.translate(x,y);if(ang>Math.PI/2||ang<-Math.PI/2)ang+=Math.PI;c.rotate(ang);c.translate(0,-off);c.font=`600 ${13*u}px "Instrument Sans",sans-serif`;const w=c.measureText(text).width+12*u,h=20*u;c.fillStyle='#fff';c.beginPath();c.roundRect?c.roundRect(-w/2,-h/2,w,h,h/2):c.rect(-w/2,-h/2,w,h);c.fill();c.lineWidth=1.5*u;c.strokeStyle=col;c.stroke();c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.fillText(text,0,.5*u);c.restore()}
+function cota(c,a,b,text,col,u,dash){const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);if(L<1)return;const ux=dx/L,uy=dy/L,nx=-uy,ny=ux,t=7*u,e=8*u;const path=()=>{c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);for(const p of[a,b]){c.moveTo(p[0]-(ux+nx)*t*.7,p[1]-(uy+ny)*t*.7);c.lineTo(p[0]+(ux+nx)*t*.7,p[1]+(uy+ny)*t*.7);c.moveTo(p[0]-nx*e,p[1]-ny*e);c.lineTo(p[0]+nx*e,p[1]+ny*e)}};c.lineCap='round';c.setLineDash([]);c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=4.5*u;path();c.stroke();c.strokeStyle=col;c.lineWidth=2*u;if(dash)c.setLineDash([7*u,5*u]);path();c.stroke();c.setLineDash([]);if(text)pill(c,(a[0]+b[0])/2,(a[1]+b[1])/2,Math.atan2(dy,dx),text,col,u,15*u)}
+function poly(c,pts,col,u,fill,closed,labels){if(pts.length<2&&!fill)return;if(fill&&pts.length>2){c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fillStyle=fill;c.fill()}const n=closed?pts.length:pts.length-1;for(let i=0;i<n;i++)cota(c,pts[i],pts[(i+1)%pts.length],labels?labels(i):'',col,u,col===REF)}
+const ACC='#ff4a1c',REF='#1f5bff';
+function annotate(c,P,u,live){
+  if(ref){const q=ref.pts.map(P);if(ref.type==='line')cota(c,q[0],q[1],ref.len?'Ref. '+fmt(ref.len):'Referencia',REF,u,true);else poly(c,q,REF,u,'rgba(31,91,255,.12)',true,i=>i===0?'Ref. '+fmt(ref.w):i===1?fmt(ref.h):'')}
+  if(live&&draft){const q=draft.pts.map(P);const col=draft.type==='rect'?REF:ACC;poly(c,q,col,u,draft.type==='area'?'rgba(255,74,28,.15)':'rgba(31,91,255,.12)',false,i=>draft.type==='area'?lab(draft.pts[i],draft.pts[i+1]):'')}
+  M.forEach((m,k)=>{const q=m.pts.map(P);if(m.type==='line')cota(c,q[0],q[1],lab(m.pts[0],m.pts[1]),ACC,u);else{poly(c,q,ACC,u,'rgba(255,74,28,.18)',true,i=>lab(m.pts[i],m.pts[(i+1)%m.pts.length]));const a=area(m.pts);if(a!=null){const cx=q.reduce((s,p)=>s+p[0],0)/q.length,cy=q.reduce((s,p)=>s+p[1],0)/q.length;pill(c,cx,cy,0,fmtA(a),ACC,u*1.25)}}});
+  if(live){const hs=[...(ref?ref.pts.map(p=>[p,REF]):[]),...M.flatMap(m=>m.pts.map(p=>[p,ACC])),...(draft?draft.pts.map(p=>[p,draft.type==='rect'?REF:ACC]):[])];for(const[p,col]of hs){const s=P(p);c.beginPath();c.arc(s[0],s[1],7,0,7);c.fillStyle='rgba(255,255,255,.95)';c.fill();c.lineWidth=2.5;c.strokeStyle=col;c.stroke()}}
+}
+const S=p=>[p[0]*V.s+V.x,p[1]*V.s+V.y];
+function draw(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);if(!img)return;ctx.save();ctx.translate(V.x,V.y);ctx.scale(V.s,V.s);ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0);ctx.restore();annotate(ctx,S,1,true)}
+function resize(){dpr=Math.min(devicePixelRatio||1,3);W=stage.clientWidth;H=stage.clientHeight;cv.width=W*dpr;cv.height=H*dpr;lp.width=132*dpr;lp.height=132*dpr;draw()}
+function fit(){if(!img)return;V.s=Math.min(W/img.width,H/img.height)*.96;V.x=(W-img.width*V.s)/2;V.y=(H-img.height*V.s)/2;draw()}
+function zoomAt(k,x,y){const ix=(x-V.x)/V.s,iy=(y-V.y)/V.s;V.s=Math.max(.02,Math.min(V.s*k,40));V.x=x-ix*V.s;V.y=y-iy*V.s;draw()}
+new ResizeObserver(resize).observe(stage);
+
+/* ---------- lupa ---------- */
+function loupe(p,sx){if(!p){lp.hidden=true;return}lp.hidden=false;lp.classList.toggle('r',sx<170);const Z=Math.max(V.s*3,1),c=lctx;c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle='#000';c.fillRect(0,0,132,132);c.save();c.translate(66-p[0]*Z,66-p[1]*Z);c.scale(Z,Z);c.drawImage(img,0,0);c.restore();c.strokeStyle=ACC;c.lineWidth=1.5;c.beginPath();c.moveTo(66,46);c.lineTo(66,86);c.moveTo(46,66);c.lineTo(86,66);c.stroke()}
+
+/* ---------- estado ---------- */
+const snap=()=>JSON.stringify({ref,M,draft});
+function push(){hist.push(snap());if(hist.length>80)hist.shift()}
+function undo(){if(!hist.length)return;const o=JSON.parse(hist.pop());ref=o.ref;M=o.M;draft=o.draft;calcH();ui()}
+function calcH(){Hm=ref&&ref.type==='rect'&&ref.w&&ref.h?homog(ref.pts,[[0,0],[ref.w,0],[ref.w,ref.h],[0,ref.h]]):null}
+
+/* ---------- punteros ---------- */
+const Pt=new Map();let drag=null,pinch=null;
+const xy=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+const toI=s=>[(s.x-V.x)/V.s,(s.y-V.y)/V.s];
+function hit(s){const groups=[ref&&ref.pts,draft&&draft.pts,...M.map(m=>m.pts)].filter(Boolean);let best=null,bd=24;for(const g of groups)g.forEach((p,i)=>{const q=S(p),d=Math.hypot(q[0]-s.x,q[1]-s.y);if(d<bd){bd=d;best={arr:g,i}}});return best}
+function startPinch(){const[a,b]=[...Pt.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,m:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},v:{...V}}}
+cv.addEventListener('pointerdown',e=>{if(!img)return;cv.setPointerCapture(e.pointerId);Pt.set(e.pointerId,xy(e));
+  if(Pt.size===2){if(drag&&drag.fresh)undo();drag=null;loupe(null);startPinch();return}
+  if(Pt.size>2)return;
+  const s=xy(e),p=toI(s),h=hit(s);
+  if(h&&tool!=='move'){push();drag={arr:h.arr,i:h.i};loupe(p,s.x);return}
+  if(tool==='move'){drag={pan:1,s,v:{...V}};return}
+  push();
+  if(tool==='line'||(tool==='ref'&&refType==='line')){const pts=[p,[...p]];if(tool==='line')M.push({type:'line',pts});else{ref={type:'line',pts,len:null};Hm=null}drag={arr:pts,i:1,fresh:1,kind:tool}}
+  else{const ty=tool==='area'?'area':'rect';if(!draft||draft.type!==ty)draft={type:ty,pts:[]};if(ty==='rect'){ref=null;Hm=null}draft.pts.push(p);drag={arr:draft.pts,i:draft.pts.length-1}}
+  loupe(p,s.x);draw();hintUI()});
+cv.addEventListener('pointermove',e=>{if(!Pt.has(e.pointerId))return;Pt.set(e.pointerId,xy(e));
+  if(pinch&&Pt.size===2){const[a,b]=[...Pt.values()],d=Math.hypot(a.x-b.x,a.y-b.y),m={x:(a.x+b.x)/2,y:(a.y+b.y)/2},ix=(pinch.m.x-pinch.v.x)/pinch.v.s,iy=(pinch.m.y-pinch.v.y)/pinch.v.s;V.s=Math.max(.02,Math.min(pinch.v.s*d/pinch.d,40));V.x=m.x-ix*V.s;V.y=m.y-iy*V.s;draw();return}
+  if(!drag)return;const s=xy(e);
+  if(drag.pan){V.x=drag.v.x+s.x-drag.s.x;V.y=drag.v.y+s.y-drag.s.y;draw();return}
+  const p=toI(s);drag.arr[drag.i]=p;if(ref&&ref.type==='rect')calcH();loupe(p,s.x);draw()});
+function up(e){if(!Pt.has(e.pointerId))return;Pt.delete(e.pointerId);if(pinch){if(Pt.size<2)pinch=null;return}
+  if(drag&&drag.fresh){const[a,b]=drag.arr,q=S(a),r=S(b);if(Math.hypot(q[0]-r[0],q[1]-r[1])<8){undo();drag=null;loupe(null);return}if(drag.kind==='ref'){drag=null;loupe(null);ui();openRef();return}}
+  drag=null;loupe(null);
+  if(draft&&draft.type==='rect'&&draft.pts.length===4){ref={type:'rect',pts:draft.pts,w:null,h:null};draft=null;ui();openRef();return}
+  ui()}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();const s=xy(e);zoomAt(e.deltaY<0?1.15:1/1.15,s.x,s.y)},{passive:false});
+$('zin').onclick=()=>zoomAt(1.4,W/2,H/2);$('zout').onclick=()=>zoomAt(1/1.4,W/2,H/2);$('zfit').onclick=fit;
+
+/* ---------- interfaz ---------- */
+function setTool(t){tool=t;if(draft&&!(t==='area'&&draft.type==='area')&&!(t==='ref'&&draft.type==='rect'))draft=null;document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));ui()}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
+$('unit').onchange=e=>{unit=e.target.value;ui()};
+$('undo').onclick=undo;
+function hintUI(){const h=$('hint');let t='';
+  if(tool==='ref'){t=`<button class="mini" data-r="line" aria-pressed="${refType==='line'}">Línea</button><button class="mini" data-r="rect" aria-pressed="${refType==='rect'}">Rectángulo</button> `+(refType==='line'?'<span>Arrastra sobre algo de medida conocida: una puerta, una baldosa, una hoja.</span>':`<span>Toca las <b>4 esquinas</b> de un rectángulo conocido, en orden (${draft&&draft.type==='rect'?draft.pts.length:0}/4). Corrige la perspectiva.</span>`)}
+  else if(tool==='line')t=ready()?'<span>Arrastra para <b>acotar</b>. Toca y arrastra un punto para ajustarlo. Pellizca para zoom.</span>':'<span>Sin referencia las medidas salen en píxeles. <b>Define primero la referencia.</b></span>';
+  else if(tool==='area')t=`<span>Toca los vértices del área (${draft&&draft.type==='area'?draft.pts.length:0}).</span>`+(draft&&draft.type==='area'&&draft.pts.length>2?' <button class="mini" id="closeA">Cerrar área</button>':'');
+  else t='<span>Arrastra para mover la foto. Pellizca o usa + y − para el zoom.</span>';
+  h.innerHTML=t;h.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{refType=b.dataset.r;if(draft&&draft.type==='rect')draft=null;ui()});const ca=$('closeA');if(ca)ca.onclick=()=>{push();M.push({type:'area',pts:draft.pts});draft=null;ui()}}
+function listUI(){const L=$('list');let html='';
+  if(ref)html+=`<li class="rf"><span class="n">R</span><span class="t"><b>${ref.type==='line'?(ref.len?fmt(ref.len):'—'):(ref.w?fmt(ref.w)+' × '+fmt(ref.h):'—')}</b>Referencia ${ref.type==='line'?'de línea':'rectangular (con perspectiva)'}</span><button data-e>Editar</button></li>`;
+  M.forEach((m,i)=>{if(m.type==='line')html+=`<li><span class="n">${i+1}</span><span class="t"><b>${lab(m.pts[0],m.pts[1])}</b>Cota</span><button data-d="${i}">Quitar</button></li>`;else{const a=area(m.pts);let per=0;for(let k=0;k<m.pts.length;k++)per+=dist(m.pts[k],m.pts[(k+1)%m.pts.length])||0;html+=`<li><span class="n">${i+1}</span><span class="t"><b>${a==null?'Sin referencia':fmtA(a)}</b>Área${a==null?'':' · perímetro '+fmt(per)}</span><button data-d="${i}">Quitar</button></li>`}});
+  L.innerHTML=html;$('nolist').hidden=!!html;L.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{push();M.splice(+b.dataset.d,1);ui()});const e=L.querySelector('[data-e]');if(e)e.onclick=openRef}
+function ui(){hintUI();listUI();draw()}
+
+/* ---------- diálogo de referencia ---------- */
+const PL=[['Puerta (alto)',200],['Puerta (ancho)',90],['Hoja carta',27.94],['Hoja A4',29.7],['Baldosa',60],['Tarjeta',8.56]];
+const PR=[['Hoja carta',21.59,27.94],['Hoja A4',21,29.7],['Puerta',90,200],['Baldosa 60',60,60],['Baldosa 45',45,45],['Tarjeta',8.56,5.4]];
+function openRef(){if(!ref)return;const line=ref.type==='line';$('drt').textContent=line?'¿Cuánto mide la referencia?':'¿Cuánto mide el rectángulo?';$('drp').textContent=line?'Escribe la medida real de la línea que marcaste.':'Ancho = del punto 1 al 2. Alto = del punto 2 al 3.';$('l1').textContent=line?'Largo':'Ancho (lado 1→2)';$('w2').hidden=line;$('v2').required=!line;$('ru').value='cm';
+  $('v1').value=line?(ref.len||''):(ref.w||'');$('v2').value=line?'':(ref.h||'');
+  $('chips').innerHTML=(line?PL.map(p=>`<button type="button" data-a="${p[1]}">${p[0]} · ${nf(p[1],p[1]%1?2:0)} cm</button>`):PR.map(p=>`<button type="button" data-a="${p[1]}" data-b="${p[2]}">${p[0]} · ${p[1]}×${p[2]}</button>`)).join('')+(line?'':'<button type="button" id="swap">Girar ↻</button>');
+  $('chips').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{$('v1').value=b.dataset.a;if(b.dataset.b)$('v2').value=b.dataset.b;$('ru').value='cm'});const sw=$('swap');if(sw)sw.onclick=()=>{const a=$('v1').value;$('v1').value=$('v2').value;$('v2').value=a};
+  $('dref').hidden=false;setTimeout(()=>$('v1').focus(),50)}
+$('fref').addEventListener('submit',e=>{e.preventDefault();const k=TOCM[$('ru').value],a=parseFloat($('v1').value)*k,b=parseFloat($('v2').value)*k;if(!(a>0))return;if(ref.type==='line')ref.len=a;else{if(!(b>0))return;ref.w=a;ref.h=b;calcH()}$('dref').hidden=true;setTool('line')});
+$('rcan').onclick=()=>{$('dref').hidden=true;if(ref&&!(ref.len||ref.w))undo();ui()};
+
+/* ---------- cargar imagen ---------- */
+function load(src){const im=new Image();im.onload=()=>{img=im;ref=null;Hm=null;M=[];draft=null;hist=[];$('empty').hidden=true;['bar','hint','panel','zoomb'].forEach(i=>$(i).hidden=false);setTool('ref');refType='line';fit();ui()};im.onerror=()=>{$('ferr').textContent='No se pudo abrir esa imagen. Prueba con otra foto (JPG o PNG).';$('ferr').style.color='#ff8a6b'};im.src=src}
+function onFile(e){const f=e.target.files&&e.target.files[0];if(!f)return;const done=src=>{load(src);e.target.value=''};try{done(URL.createObjectURL(f))}catch{const r=new FileReader();r.onload=()=>done(r.result);r.readAsDataURL(f)}}
+for(const i of['fcam','fgal'])$(i).addEventListener('change',onFile);
+let pick=0;const opened=()=>{pick=0};addEventListener('blur',opened);document.addEventListener('visibilitychange',()=>{if(document.hidden)opened()});
+for(const i of['fcam','fgal'])$(i).addEventListener('click',()=>{pick=Date.now();const t=pick;setTimeout(()=>{if(pick===t){const f=$('ferr');f.textContent='Tu celular no abrió la cámara ni la galería desde aquí. Abre esta página en Chrome (Android) o Safari (iPhone) y vuelve a intentarlo.';f.style.color='#ffb39e';f.style.fontSize='15px'}},2000)});
+$('newp').onclick=()=>{img=null;$('empty').hidden=false;['bar','hint','panel','zoomb'].forEach(i=>$(i).hidden=true);draw()};
+$('demo').onclick=()=>{const c=document.createElement('canvas');c.width=1400;c.height=1000;const g=c.getContext('2d'),k=2.4;
+  const grd=g.createLinearGradient(0,0,0,820);grd.addColorStop(0,'#efe9df');grd.addColorStop(1,'#ddd4c6');g.fillStyle=grd;g.fillRect(0,0,1400,820);
+  g.fillStyle='#9c7650';g.fillRect(0,820,1400,180);g.strokeStyle='rgba(0,0,0,.15)';for(let x=0;x<1400;x+=60*k/2){g.beginPath();g.moveTo(x,820);g.lineTo(x,1000);g.stroke()}
+  g.fillStyle='#f7f4ef';g.fillRect(0,800,1400,20);
+  const dx=880,dw=90*k,dh=200*k,dy=820-dh;g.fillStyle='#6b4a2f';g.fillRect(dx-10,dy-10,dw+20,dh+10);g.fillStyle='#8a6240';g.fillRect(dx,dy,dw,dh);g.strokeStyle='#6b4a2f';g.lineWidth=4;g.strokeRect(dx+24,dy+30,dw-48,dh*.4);g.strokeRect(dx+24,dy+dh*.5,dw-48,dh*.42);g.fillStyle='#d8c08a';g.beginPath();g.arc(dx+dw-26,dy+dh*.52,8,0,7);g.fill();
+  const wx=170,ww=150*k,wh=110*k,wy=150;g.fillStyle='#fff';g.fillRect(wx-12,wy-12,ww+24,wh+24);const sky=g.createLinearGradient(0,wy,0,wy+wh);sky.addColorStop(0,'#8fc3ea');sky.addColorStop(1,'#d7ecf7');g.fillStyle=sky;g.fillRect(wx,wy,ww,wh);g.fillStyle='#fff';g.fillRect(wx+ww/2-5,wy,10,wh);g.fillStyle='#e8e2d8';g.fillRect(wx-24,wy+wh+12,ww+48,14);
+  g.save();g.translate(560,560);g.rotate(-.02);g.fillStyle='#fff';g.shadowColor='rgba(0,0,0,.2)';g.shadowBlur=8;g.fillRect(0,0,21.59*k,27.94*k);g.restore();
+  load(c.toDataURL('image/jpeg',.9));setTimeout(()=>{$('hint').insertAdjacentHTML('beforeend','<span><b>Ejemplo:</b> la puerta mide 90 × 200 cm y la hoja es tamaño carta.</span>')},60)};
+
+/* ---------- exportar ---------- */
+function render(){const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);annotate(g,p=>p,Math.max(1,Math.max(img.width,img.height)/900),false);return c.toDataURL('image/jpeg',.92)}
+let DL=null,lastU='';
+if(!window.claude)$('dl').hidden=false;else window.claude.use?.('downloads').then(d=>{DL=d;$('dl').hidden=!d}).catch(()=>{});
+$('exp').onclick=()=>{lastU=render();$('outimg').src=lastU;$('dout').hidden=false};
+$('dl').onclick=async()=>{if(!DL){const a=document.createElement('a');a.href=lastU;a.download='cotas.jpg';document.body.appendChild(a);a.click();a.remove();return}const b=$('dl');try{const bin=atob(lastU.split(',')[1]),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);const blob=new Blob([arr],{type:'image/jpeg'});await DL.save({filename:'cotas.jpg',data:blob});b.textContent='Guardado'}catch{b.textContent='No se guardó'}setTimeout(()=>b.textContent='Descargar',1800)};
+$('oclose').onclick=()=>$('dout').hidden=true;
+$('copy').onclick=async()=>{const lines=[];if(ref)lines.push('Referencia: '+(ref.type==='line'?fmt(ref.len):fmt(ref.w)+' × '+fmt(ref.h)));M.forEach((m,i)=>lines.push((i+1)+'. '+(m.type==='line'?'Cota: '+lab(m.pts[0],m.pts[1]):'Área: '+(area(m.pts)==null?'sin referencia':fmtA(area(m.pts))))));const b=$('copy');try{await navigator.clipboard.writeText(lines.join('\n'));b.textContent='Copiado'}catch{b.textContent='No se pudo copiar'}setTimeout(()=>b.textContent='Copiar medidas',1600)};
+resize();
+}
+</script>
+</body>
+</html>
