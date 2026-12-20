@@ -32,7 +32,7 @@ header p{margin:0;color:var(--mut);font-size:14px;line-height:1.3}
 </style>
 <header>
   <h1>Co<span>tas</span></h1>
-  <p>Mide espacios desde una foto: marca una referencia conocida y acota lo que quieras. <small style="opacity:.7">versión 7</small></p>
+  <p>Mide espacios desde una foto: marca una referencia conocida y acota lo que quieras. <small style="opacity:.7">versión 8</small></p>
 </header>
 
 <style>
@@ -92,6 +92,8 @@ header p{margin:0;color:var(--mut);font-size:14px;line-height:1.3}
 #hint .mini{min-height:36px;font-size:14px;padding:0 10px}
 #hint .mini[aria-pressed=true]{background:var(--ref);color:#fff;border-color:var(--ref)}
 #closeA{background:var(--acc);color:#fff;border:0}
+#ocrB{background:var(--ink);color:var(--bg);border:0}
+#ocrst{margin:0 16px 8px;padding:10px 12px;border-radius:10px;background:var(--card);font-size:15px;border-left:4px solid var(--ref)}
 </style>
 <div id="bar" hidden>
   <div class="seg" role="group" aria-label="Herramienta">
@@ -106,6 +108,7 @@ header p{margin:0;color:var(--mut);font-size:14px;line-height:1.3}
   <button id="undo">Deshacer</button>
 </div>
 <div id="hint" hidden></div>
+<div id="ocrst" hidden></div>
 
 <style>
 main{max-width:1240px;padding:6px 16px 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
@@ -181,6 +184,34 @@ aside b{color:var(--ink)}
     </div>
   </form>
 </div>
+<style>
+#docr .dlg{max-height:58vh}
+#docr{place-items:end center}
+#olist{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
+#olist li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;background:var(--card);border-left:4px solid #1a9e4b;font-size:14px}
+#olist li.bad{border-left-color:#d92d20}
+#olist li.off{opacity:.55;border-left-color:var(--line)}
+#olist input[type=checkbox]{width:22px;height:22px;flex:none}
+#olist input[type=number]{width:96px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font-size:16px;flex:none}
+#olist span{flex:1}
+#olist button{min-height:34px;font-size:13px;padding:0 8px;margin-top:2px}
+#osum{margin:0 0 12px;font-size:15px}
+.orow{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:14px;color:var(--mut)}
+.orow select{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 8px;font-size:16px}
+</style>
+<div class="ov" id="docr" hidden>
+  <div class="dlg">
+    <h2>Cotas leídas del plano</h2>
+    <p>Revisa los números. Las cotas que coinciden entre sí definen la escala; en el plano se ven en verde, y las dudosas en rojo.</p>
+    <div class="orow">Las cotas del plano están en <select id="ou" aria-label="Unidad de las cotas del plano"><option value="m">metros</option><option value="cm">centímetros</option><option value="mm">milímetros</option></select></div>
+    <ul id="olist"></ul>
+    <p id="osum"></p>
+    <div class="dact">
+      <button type="button" id="ocan">Cancelar</button>
+      <button type="button" class="pri" id="ouse">Usar esta escala</button>
+    </div>
+  </div>
+</div>
 <div class="ov" id="dout" hidden>
   <div class="dlg">
     <h2>Imagen acotada</h2>
@@ -205,8 +236,8 @@ const TOCM={cm:1,m:100,mm:.1,in:2.54};
 /* ---------- geometría ---------- */
 function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let m=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}const x=Array(n).fill(0);for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i]}return x}
 function homog(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const[x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}return solve(A,b)}
-function ready(){return ref&&(ref.type==='line'?ref.len>0:Hm)}
-function mp(p){if(ref.type==='line'){const k=ref.len/Math.hypot(ref.pts[1][0]-ref.pts[0][0],ref.pts[1][1]-ref.pts[0][1]);return[p[0]*k,p[1]*k]}const h=Hm,w=h[6]*p[0]+h[7]*p[1]+1;return[(h[0]*p[0]+h[1]*p[1]+h[2])/w,(h[3]*p[0]+h[4]*p[1]+h[5])/w]}
+function ready(){return ref&&(ref.type==='line'?ref.len>0:ref.type==='scale'?ref.k>0:Hm)}
+function mp(p){if(ref.type==='scale')return[p[0]*ref.k,p[1]*ref.k];if(ref.type==='line'){const k=ref.len/Math.hypot(ref.pts[1][0]-ref.pts[0][0],ref.pts[1][1]-ref.pts[0][1]);return[p[0]*k,p[1]*k]}const h=Hm,w=h[6]*p[0]+h[7]*p[1]+1;return[(h[0]*p[0]+h[1]*p[1]+h[2])/w,(h[3]*p[0]+h[4]*p[1]+h[5])/w]}
 function dist(a,b){if(!ready())return null;const A=mp(a),B=mp(b);return Math.hypot(A[0]-B[0],A[1]-B[1])}
 function area(pts){if(!ready())return null;const q=pts.map(mp);let s=0;for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length];s+=a[0]*b[1]-b[0]*a[1]}return Math.abs(s)/2}
 const nf=(v,d)=>v.toLocaleString('es-CO',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -220,10 +251,12 @@ function cota(c,a,b,text,col,u,dash){const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypo
 function poly(c,pts,col,u,fill,closed,labels){if(pts.length<2&&!fill)return;if(fill&&pts.length>2){c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fillStyle=fill;c.fill()}const n=closed?pts.length:pts.length-1;for(let i=0;i<n;i++)cota(c,pts[i],pts[(i+1)%pts.length],labels?labels(i):'',col,u,col===REF)}
 const ACC='#ff4a1c',REF='#1f5bff';
 function annotate(c,P,u,live){
-  if(ref){const q=ref.pts.map(P);if(ref.type==='line')cota(c,q[0],q[1],ref.len?'Ref. '+fmt(ref.len):'Referencia',REF,u,true);else poly(c,q,REF,u,'rgba(31,91,255,.12)',true,i=>i===0?'Ref. '+fmt(ref.w):i===1?fmt(ref.h):'')}
+  if(ref&&ref.type==='scale')ref.items.forEach(it=>cota(c,P(it.a),P(it.b),'Ref. '+fmt(it.v),REF,u,true));
+  else if(ref){const q=ref.pts.map(P);if(ref.type==='line')cota(c,q[0],q[1],ref.len?'Ref. '+fmt(ref.len):'Referencia',REF,u,true);else poly(c,q,REF,u,'rgba(31,91,255,.12)',true,i=>i===0?'Ref. '+fmt(ref.w):i===1?fmt(ref.h):'')}
   if(live&&draft){const q=draft.pts.map(P);const col=draft.type==='rect'?REF:ACC;poly(c,q,col,u,draft.type==='area'?'rgba(255,74,28,.15)':'rgba(31,91,255,.12)',false,i=>draft.type==='area'?lab(draft.pts[i],draft.pts[i+1]):'')}
   M.forEach((m,k)=>{const q=m.pts.map(P);if(m.type==='line')cota(c,q[0],q[1],lab(m.pts[0],m.pts[1]),ACC,u);else{poly(c,q,ACC,u,'rgba(255,74,28,.18)',true,i=>lab(m.pts[i],m.pts[(i+1)%m.pts.length]));const a=area(m.pts);if(a!=null){const cx=q.reduce((s,p)=>s+p[0],0)/q.length,cy=q.reduce((s,p)=>s+p[1],0)/q.length;pill(c,cx,cy,0,fmtA(a),ACC,u*1.25)}}});
-  if(live){const hs=[...(ref?ref.pts.map(p=>[p,REF]):[]),...M.flatMap(m=>m.pts.map(p=>[p,ACC])),...(draft?draft.pts.map(p=>[p,draft.type==='rect'?REF:ACC]):[])];for(const[p,col]of hs){const s=P(p);c.beginPath();c.arc(s[0],s[1],7,0,7);c.fillStyle='rgba(255,255,255,.95)';c.fill();c.lineWidth=2.5;c.strokeStyle=col;c.stroke()}}
+  if(live&&OCR&&!$('docr').hidden)OCR.items.forEach(i=>cota(c,P(i.a),P(i.b),String(i.edited?i.val:i.use),!i.on?'#888':i.ok?'#1a9e4b':'#d92d20',u));
+  if(live){const hs=[...(ref&&ref.pts?ref.pts.map(p=>[p,REF]):[]),...M.flatMap(m=>m.pts.map(p=>[p,ACC])),...(draft?draft.pts.map(p=>[p,draft.type==='rect'?REF:ACC]):[])];for(const[p,col]of hs){const s=P(p);c.beginPath();c.arc(s[0],s[1],7,0,7);c.fillStyle='rgba(255,255,255,.95)';c.fill();c.lineWidth=2.5;c.strokeStyle=col;c.stroke()}}
 }
 const S=p=>[p[0]*V.s+V.x,p[1]*V.s+V.y];
 function draw(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);if(!img)return;ctx.save();ctx.translate(V.x,V.y);ctx.scale(V.s,V.s);ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0);ctx.restore();annotate(ctx,S,1,true)}
@@ -277,13 +310,14 @@ document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>setTool(b.data
 $('unit').onchange=e=>{unit=e.target.value;ui()};
 $('undo').onclick=undo;
 function hintUI(){const h=$('hint');let t='';
-  if(tool==='ref'){t=`<button class="mini" data-r="line" aria-pressed="${refType==='line'}">Línea</button><button class="mini" data-r="rect" aria-pressed="${refType==='rect'}">Rectángulo</button> `+(refType==='line'?'<span>Arrastra sobre algo de medida conocida: una puerta, una baldosa, una hoja.</span>':`<span>Toca las <b>4 esquinas</b> de un rectángulo conocido, en orden (${draft&&draft.type==='rect'?draft.pts.length:0}/4). Corrige la perspectiva.</span>`)}
+  if(tool==='ref'){t=`<button class="mini" data-r="line" aria-pressed="${refType==='line'}">Línea</button><button class="mini" data-r="rect" aria-pressed="${refType==='rect'}">Rectángulo</button> `+(refType==='line'?'<span>Arrastra sobre algo de medida conocida: una puerta, una baldosa, una hoja.</span> <button class="mini" id="ocrB">¿Es un plano? Leer sus cotas</button>':`<span>Toca las <b>4 esquinas</b> de un rectángulo conocido, en orden (${draft&&draft.type==='rect'?draft.pts.length:0}/4). Corrige la perspectiva.</span>`)}
   else if(tool==='line')t=ready()?'<span>Arrastra para <b>acotar</b>. Toca y arrastra un punto para ajustarlo. Pellizca para zoom.</span>':'<span>Sin referencia las medidas salen en píxeles. <b>Define primero la referencia.</b></span>';
   else if(tool==='area')t=`<span>Toca los vértices del área (${draft&&draft.type==='area'?draft.pts.length:0}).</span>`+(draft&&draft.type==='area'&&draft.pts.length>2?' <button class="mini" id="closeA">Cerrar área</button>':'');
   else t='<span>Arrastra para mover la foto. Pellizca o usa + y − para el zoom.</span>';
-  h.innerHTML=t;h.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{refType=b.dataset.r;if(draft&&draft.type==='rect')draft=null;ui()});const ca=$('closeA');if(ca)ca.onclick=()=>{push();M.push({type:'area',pts:draft.pts});draft=null;ui()}}
+  h.innerHTML=t;h.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{refType=b.dataset.r;if(draft&&draft.type==='rect')draft=null;ui()});const ob=$('ocrB');if(ob)ob.onclick=readPlan;const ca=$('closeA');if(ca)ca.onclick=()=>{push();M.push({type:'area',pts:draft.pts});draft=null;ui()}}
 function listUI(){const L=$('list');let html='';
-  if(ref)html+=`<li class="rf"><span class="n">R</span><span class="t"><b>${ref.type==='line'?(ref.len?fmt(ref.len):'—'):(ref.w?fmt(ref.w)+' × '+fmt(ref.h):'—')}</b>Referencia ${ref.type==='line'?'de línea':'rectangular (con perspectiva)'}</span><button data-e>Editar</button></li>`;
+  if(ref&&ref.type==='scale')html+=`<li class="rf"><span class="n">R</span><span class="t"><b>1 px = ${nf(ref.k,3)} cm</b>Escala leída del plano (${ref.items.length} cota${ref.items.length>1?'s':''})</span><button data-e>Revisar</button></li>`;
+  else if(ref)html+=`<li class="rf"><span class="n">R</span><span class="t"><b>${ref.type==='line'?(ref.len?fmt(ref.len):'—'):(ref.w?fmt(ref.w)+' × '+fmt(ref.h):'—')}</b>Referencia ${ref.type==='line'?'de línea':'rectangular (con perspectiva)'}</span><button data-e>Editar</button></li>`;
   M.forEach((m,i)=>{if(m.type==='line')html+=`<li><span class="n">${i+1}</span><span class="t"><b>${lab(m.pts[0],m.pts[1])}</b>Cota</span><button data-d="${i}">Quitar</button></li>`;else{const a=area(m.pts);let per=0;for(let k=0;k<m.pts.length;k++)per+=dist(m.pts[k],m.pts[(k+1)%m.pts.length])||0;html+=`<li><span class="n">${i+1}</span><span class="t"><b>${a==null?'Sin referencia':fmtA(a)}</b>Área${a==null?'':' · perímetro '+fmt(per)}</span><button data-d="${i}">Quitar</button></li>`}});
   L.innerHTML=html;$('nolist').hidden=!!html;L.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{push();M.splice(+b.dataset.d,1);ui()});const e=L.querySelector('[data-e]');if(e)e.onclick=openRef}
 function ui(){hintUI();listUI();draw()}
@@ -291,7 +325,7 @@ function ui(){hintUI();listUI();draw()}
 /* ---------- diálogo de referencia ---------- */
 const PL=[['Puerta (alto)',200],['Puerta (ancho)',90],['Hoja carta',27.94],['Hoja A4',29.7],['Baldosa',60],['Tarjeta',8.56]];
 const PR=[['Hoja carta',21.59,27.94],['Hoja A4',21,29.7],['Puerta',90,200],['Baldosa 60',60,60],['Baldosa 45',45,45],['Tarjeta',8.56,5.4]];
-function openRef(){if(!ref)return;const line=ref.type==='line';$('drt').textContent=line?'¿Cuánto mide la referencia?':'¿Cuánto mide el rectángulo?';$('drp').textContent=line?'Escribe la medida real de la línea que marcaste.':'Ancho = del punto 1 al 2. Alto = del punto 2 al 3.';$('l1').textContent=line?'Largo':'Ancho (lado 1→2)';$('w2').hidden=line;$('v2').required=!line;$('ru').value='cm';
+function openRef(){if(!ref)return;if(ref.type==='scale'){if(OCR){$('docr').hidden=false;ocrUI()}return}const line=ref.type==='line';$('drt').textContent=line?'¿Cuánto mide la referencia?':'¿Cuánto mide el rectángulo?';$('drp').textContent=line?'Escribe la medida real de la línea que marcaste.':'Ancho = del punto 1 al 2. Alto = del punto 2 al 3.';$('l1').textContent=line?'Largo':'Ancho (lado 1→2)';$('w2').hidden=line;$('v2').required=!line;$('ru').value='cm';
   $('v1').value=line?(ref.len||''):(ref.w||'');$('v2').value=line?'':(ref.h||'');
   $('chips').innerHTML=(line?PL.map(p=>`<button type="button" data-a="${p[1]}">${p[0]} · ${nf(p[1],p[1]%1?2:0)} cm</button>`):PR.map(p=>`<button type="button" data-a="${p[1]}" data-b="${p[2]}">${p[0]} · ${p[1]}×${p[2]}</button>`)).join('')+(line?'':'<button type="button" id="swap">Girar ↻</button>');
   $('chips').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{$('v1').value=b.dataset.a;if(b.dataset.b)$('v2').value=b.dataset.b;$('ru').value='cm'});const sw=$('swap');if(sw)sw.onclick=()=>{const a=$('v1').value;$('v1').value=$('v2').value;$('v2').value=a};
@@ -300,7 +334,7 @@ $('fref').addEventListener('submit',e=>{e.preventDefault();const k=TOCM[$('ru').
 $('rcan').onclick=()=>{$('dref').hidden=true;if(ref&&!(ref.len||ref.w))undo();ui()};
 
 /* ---------- cargar imagen ---------- */
-function load(src){const im=new Image();im.onload=()=>{img=im;ref=null;Hm=null;M=[];draft=null;hist=[];$('empty').hidden=true;['bar','hint','panel','zoomb'].forEach(i=>$(i).hidden=false);setTool('ref');refType='line';fit();ui()};im.onerror=()=>{$('ferr').textContent='No se pudo abrir esa imagen. Prueba con otra foto (JPG o PNG).';$('ferr').style.color='#ff8a6b'};im.src=src}
+function load(src){const im=new Image();im.onload=()=>{img=im;OCR=null;setSt('');$('docr').hidden=true;ref=null;Hm=null;M=[];draft=null;hist=[];$('empty').hidden=true;['bar','hint','panel','zoomb'].forEach(i=>$(i).hidden=false);setTool('ref');refType='line';fit();ui()};im.onerror=()=>{$('ferr').textContent='No se pudo abrir esa imagen. Prueba con otra foto (JPG o PNG).';$('ferr').style.color='#ff8a6b'};im.src=src}
 function onFile(e){const f=e.target.files&&e.target.files[0];if(!f)return;const done=src=>{load(src);e.target.value=''};try{done(URL.createObjectURL(f))}catch{const r=new FileReader();r.onload=()=>done(r.result);r.readAsDataURL(f)}}
 for(const i of['fcam','fgal'])$(i).addEventListener('change',onFile);
 let pick=0;const opened=()=>{pick=0};addEventListener('blur',opened);document.addEventListener('visibilitychange',()=>{if(document.hidden)opened()});
@@ -315,6 +349,63 @@ $('demo').onclick=()=>{const c=document.createElement('canvas');c.width=1400;c.h
   g.save();g.translate(560,560);g.rotate(-.02);g.fillStyle='#fff';g.shadowColor='rgba(0,0,0,.2)';g.shadowBlur=8;g.fillRect(0,0,21.59*k,27.94*k);g.restore();
   load(c.toDataURL('image/jpeg',.9));setTimeout(()=>{$('hint').insertAdjacentHTML('beforeend','<span><b>Ejemplo:</b> la puerta mide 90 × 200 cm y la hoja es tamaño carta.</span>')},60)};
 
+/* ---------- leer cotas del plano (OCR) ---------- */
+let TS=null,OCR=null,ocrBusy=false;
+const setSt=t=>{const s=$('ocrst');s.hidden=!t;s.textContent=t||''};
+function loadTS(){return TS||(TS=new Promise((ok,ko)=>{if(window.Tesseract)return ok();const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>{TS=null;ko(new Error('sin conexión'))};document.head.appendChild(s)}))}
+function toCanvas(rot,f){const w=img.width,h=img.height,c=document.createElement('canvas');c.width=(rot?h:w)*f;c.height=(rot?w:h)*f;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.scale(f,f);if(rot){g.translate(h,0);g.rotate(Math.PI/2)}g.drawImage(img,0,0);return c}
+function binar(){const c=toCanvas(0,1),W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data,G=new Uint8Array(W*H);let sum=0;for(let i=0;i<W*H;i++){const v=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;G[i]=v;sum+=v}const t=Math.min(150,sum/(W*H)*.62),D=new Uint8Array(W*H);for(let i=0;i<W*H;i++)D[i]=G[i]<t?1:0;return{W,H,D}}
+function rotB(B){const{W,H,D}=B,R=new Uint8Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++)R[x*H+(H-1-y)]=D[y*W+x];return{W:H,H:W,D:R}}
+function findLine(B,bx){const{W,H,D}=B,dk=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&D[y*W+x]===1;
+  const[x0,y0,x1,y1]=bx.map(Math.round),cx=Math.round((x0+x1)/2),th=Math.max(4,y1-y0),tw=x1-x0,gap=Math.max(3,Math.round(th*.3)),t=Math.max(1,Math.round(th*.1)),d=Math.max(2,Math.round(th*.3));
+  const on=(x,y)=>{for(let o=-t;o<=t;o++)if(dk(x,y+o))return true;return false};
+  for(let dy=1;dy<th*3;dy++)for(const y of[y1+dy,y0-dy]){
+    if(!(dk(cx-1,y)||dk(cx,y)||dk(cx+1,y)))continue;
+    const Y=new Map();Y.set(cx,y);
+    const walk=s=>{let x=cx,yy=y,g=0,last=cx;while(x>=0&&x<W&&g<=gap){if(on(x,yy)){g=0;last=x}else if(on(x,yy-1)){yy--;g=0;last=x}else if(on(x,yy+1)){yy++;g=0;last=x}else g++;Y.set(x,yy);x+=s}return last};
+    const L=walk(-1),R=walk(1);if(R-L<tw*1.3)continue;
+    const tk=[];for(let x=L;x<=R;x++){const yy=Y.get(x);let up=false,dn=false;for(let o=-1;o<=1;o++){if(dk(x+o,yy-d-t+1))up=true;if(dk(x+o,yy+d+t-1))dn=true}if(up&&dn)tk.push(x)}
+    const cl=[];for(const x of tk){const c=cl[cl.length-1];if(c&&x-c[c.length-1]<=2+t)c.push(x);else cl.push([x])}
+    const tx=cl.map(c=>Math.round(c.reduce((s,v)=>s+v,0)/c.length)),lf=tx.filter(v=>v<x0),rt=tx.filter(v=>v>x1);
+    if(!lf.length||!rt.length)continue;const a=Math.max(...lf),b=Math.min(...rt);if(b-a<tw)continue;
+    return{a:[a,Y.get(a)],b:[b,Y.get(b)]}}
+  return null}
+function parseNum(t){t=(t||'').trim().replace(/[()]/g,'').replace(/[Oo]/g,'0').replace(/[Il|\]\[!]/g,'1').replace(/[Ss%$]/g,'5').replace(/B/g,'8').replace(/b/g,'6').replace(/,/g,'.');if(!/^\d{1,4}(\.\d{1,3})?$/.test(t))return null;const v=parseFloat(t);return v>0?{s:t,v}:null}
+function solveScale(){const f=TOCM[$('ou').value],its=OCR.items;
+  its.forEach(i=>{if(i.edited){i.cands=[i.val];return}const c=[];for(const r of i.reads)for(const v of(r.s.includes('.')?[r.v]:[r.v,r.v/100,r.v/10]))if(!c.includes(v))c.push(v);i.cands=c});
+  let best=null,bc=0;for(const i of its)if(i.on)for(const c of i.cands){const k=c*f/i.px;let n=0;for(const j of its)if(j.on&&j.cands.some(cc=>Math.abs(cc*f/j.px/k-1)<.02))n++;if(n>bc){bc=n;best=k}}
+  its.forEach(i=>{if(!best){i.ok=false;i.use=i.cands[0];return}let bv=i.cands[0],e=1e9;for(const c of i.cands){const x=Math.abs(c*f/i.px/best-1);if(x<e){e=x;bv=c}}i.use=bv;i.ok=e<.02;i.fixed=i.ok&&bv!==i.cands[0];i.sug=Math.round(i.px*best/f*100)/100});
+  const ks=its.filter(i=>i.on&&i.ok).map(i=>i.use*f/i.px).sort((a,b)=>a-b);OCR.k=ks.length?ks[ks.length>>1]:null;OCR.n=ks.length}
+function ocrUI(){solveScale();const L=$('olist');
+  L.innerHTML=OCR.items.map((i,n)=>`<li class="${i.on?(i.ok?'ok':'bad'):'off'}"><input type="checkbox" data-c="${n}" ${i.on?'checked':''} aria-label="Usar esta cota"><input type="number" step="any" inputmode="decimal" data-v="${n}" value="${i.edited?i.val:i.use}" aria-label="Valor de la cota"><span>${!i.on?'No se usa':i.ok?(i.fixed?'✔ Coincide (leí '+esc([...new Set(i.reads.map(r=>r.s))].join(' / '))+')':'✔ Coincide'):'✖ No coincide'+(OCR.k?` <button type="button" data-s="${n}">¿Es ${nf(i.sug,2)}?</button>`:'')}</span></li>`).join('');
+  const one=OCR.n===1;$('osum').innerHTML=OCR.k?`<b>${OCR.n>1?OCR.n+' cotas coinciden':'1 cota'}</b> · escala 1 px = ${nf(OCR.k,3)} cm`+(one?'<br>Solo hay una cota que coincide: revísala bien.':''):'<b>Ninguna cota coincide todavía.</b> Corrige los números mal leídos.';
+  $('ouse').disabled=!OCR.k;
+  L.querySelectorAll('[data-c]').forEach(b=>b.onchange=()=>{OCR.items[b.dataset.c].on=b.checked;ocrUI()});
+  L.querySelectorAll('[data-v]').forEach(b=>b.onchange=()=>{const i=OCR.items[b.dataset.v],v=parseFloat(b.value);if(v>0){i.val=v;i.edited=true}ocrUI()});
+  L.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const i=OCR.items[b.dataset.s];i.val=i.sug;i.edited=true;ocrUI()});
+  draw()}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function readPlan(){if(ocrBusy||!img)return;ocrBusy=true;let w=null;
+  try{setSt('Cargando el lector de números… la primera vez tarda un poco.');await loadTS();
+    let pass='';w=await Tesseract.createWorker('eng',1,{langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int',logger:m=>{if(m.status==='recognizing text')setSt(`Leyendo los números del plano${pass}… ${Math.round(m.progress*100)} %`)}});
+    await w.setParameters({tessedit_pageseg_mode:'11'});
+    const B=binar(),items=[],M0=Math.max(img.width,img.height),fa=Math.max(1,Math.min(4,Math.round(2600/M0*2)/2)),fb=Math.max(fa,Math.min(fa*2,5000/M0)),tol=Math.max(4,M0*.004);
+    const runs=[[0,fa],[0,fb],[1,fa],[1,fb]].filter((r,k,A)=>k%2===0||r[1]>A[k-1][1]+.01);let nr=0;
+    for(const[rot,f]of runs){nr++;pass=` (pasada ${nr} de ${runs.length})`;const{data}=await w.recognize(toCanvas(rot,f));const BB=rot?rotB(B):B;
+      for(const wd of data.words){const r=parseNum(wd.text);if(!r)continue;const bx=[wd.bbox.x0/f,wd.bbox.y0/f,wd.bbox.x1/f,wd.bbox.y1/f],ln=findLine(BB,bx);if(!ln)continue;
+        let a=ln.a,b=ln.b;if(rot){a=[a[1],B.H-1-a[0]];b=[b[1],B.H-1-b[0]]}
+        const ex=items.find(i=>Math.hypot(i.a[0]-a[0],i.a[1]-a[1])<tol&&Math.hypot(i.b[0]-b[0],i.b[1]-b[1])<tol);
+        if(ex){if(!ex.reads.some(q=>q.s===r.s))ex.reads.push(r);continue}
+        items.push({reads:[r],val:r.v,a,b,px:Math.hypot(a[0]-b[0],a[1]-b[1]),on:true})}}
+    if(!items.length){setSt('No encontré cotas con su línea en esta imagen. Usa la referencia manual (arrastra sobre una cota y escribe su medida).');return}
+    const hasDec=i=>i.reads.some(r=>r.s.includes('.')),dec=items.some(hasDec);$('ou').value=dec?'m':'cm';
+    OCR={items};solveScale();if(dec)OCR.items=items.filter(i=>i.ok||hasDec(i));setSt('');$('docr').hidden=false;ocrUI()}
+  catch(e){setSt('No se pudo usar el lector automático ('+(e&&e.message||e)+'). Revisa tu conexión a internet; dentro del chat de Claude no funciona, ábrela desde jomanasa26.github.io/cotas. También puedes marcar la referencia a mano.')}
+  finally{ocrBusy=false;if(w)w.terminate().catch(()=>{})}}
+$('ou').onchange=()=>{OCR.items.forEach(i=>{i.edited=false;i.val=i.reads[0].v});ocrUI()};
+$('ocan').onclick=()=>{$('docr').hidden=true;draw()};
+$('ouse').onclick=()=>{if(!OCR||!OCR.k)return;const f=TOCM[$('ou').value];push();ref={type:'scale',k:OCR.k,items:OCR.items.filter(i=>i.on&&i.ok).map(i=>({a:i.a,b:i.b,v:i.use*f}))};Hm=null;draft=null;$('docr').hidden=true;if($('ou').value==='m'){unit='m';$('unit').value='m'}setTool('line')};
+
 /* ---------- exportar ---------- */
 function render(){const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);annotate(g,p=>p,Math.max(1,Math.max(img.width,img.height)/900),false);return c.toDataURL('image/jpeg',.92)}
 let DL=null,lastU='';
@@ -322,7 +413,7 @@ if(!window.claude)$('dl').hidden=false;else window.claude.use?.('downloads').the
 $('exp').onclick=()=>{lastU=render();$('outimg').src=lastU;$('dout').hidden=false};
 $('dl').onclick=async()=>{if(!DL){const a=document.createElement('a');a.href=lastU;a.download='cotas.jpg';document.body.appendChild(a);a.click();a.remove();return}const b=$('dl');try{const bin=atob(lastU.split(',')[1]),arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);const blob=new Blob([arr],{type:'image/jpeg'});await DL.save({filename:'cotas.jpg',data:blob});b.textContent='Guardado'}catch{b.textContent='No se guardó'}setTimeout(()=>b.textContent='Descargar',1800)};
 $('oclose').onclick=()=>$('dout').hidden=true;
-$('copy').onclick=async()=>{const lines=[];if(ref)lines.push('Referencia: '+(ref.type==='line'?fmt(ref.len):fmt(ref.w)+' × '+fmt(ref.h)));M.forEach((m,i)=>lines.push((i+1)+'. '+(m.type==='line'?'Cota: '+lab(m.pts[0],m.pts[1]):'Área: '+(area(m.pts)==null?'sin referencia':fmtA(area(m.pts))))));const b=$('copy');try{await navigator.clipboard.writeText(lines.join('\n'));b.textContent='Copiado'}catch{b.textContent='No se pudo copiar'}setTimeout(()=>b.textContent='Copiar medidas',1600)};
+$('copy').onclick=async()=>{const lines=[];if(ref)lines.push('Referencia: '+(ref.type==='scale'?'escala leída del plano, 1 px = '+nf(ref.k,3)+' cm':ref.type==='line'?fmt(ref.len):fmt(ref.w)+' × '+fmt(ref.h)));M.forEach((m,i)=>lines.push((i+1)+'. '+(m.type==='line'?'Cota: '+lab(m.pts[0],m.pts[1]):'Área: '+(area(m.pts)==null?'sin referencia':fmtA(area(m.pts))))));const b=$('copy');try{await navigator.clipboard.writeText(lines.join('\n'));b.textContent='Copiado'}catch{b.textContent='No se pudo copiar'}setTimeout(()=>b.textContent='Copiar medidas',1600)};
 resize();
 }
 </script>
